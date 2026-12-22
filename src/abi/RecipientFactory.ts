@@ -4,7 +4,7 @@ export const RecipientFactoryAbi = [
     type: "constructor",
     inputs: [
       {
-        name: "_flaunch",
+        name: "_launchpad",
         type: "address",
         internalType: "address"
       },
@@ -65,19 +65,6 @@ export const RecipientFactoryAbi = [
   },
   {
     type: "function",
-    name: "flaunch",
-    inputs: [],
-    outputs: [
-      {
-        name: "",
-        type: "address",
-        internalType: "address"
-      }
-    ],
-    stateMutability: "view"
-  },
-  {
-    type: "function",
     name: "isRecipient",
     inputs: [
       {
@@ -110,6 +97,19 @@ export const RecipientFactoryAbi = [
         name: "version",
         type: "uint256",
         internalType: "uint256"
+      }
+    ],
+    stateMutability: "view"
+  },
+  {
+    type: "function",
+    name: "launchpad",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "address",
+        internalType: "address"
       }
     ],
     stateMutability: "view"

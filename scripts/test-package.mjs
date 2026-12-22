@@ -49,7 +49,7 @@ run("node", [
 writeFileSync(
   join(fixture, "consumer.ts"),
   `
-import { buildSwap, claimFees, deployment, findRecipient, FlaunchAbi, quoteSwap } from '@flaunch/sdk';
+import { buildSwap, claimFees, findRecipient, LaunchpadAbi, quoteSwap } from '@flaunch/sdk';
 import { createPublicClient, createWalletClient, http, zeroAddress } from 'viem';
 import { baseSepolia } from 'viem/chains';
 // Clients typed with an OP Stack chain's formatters must be accepted as they are
@@ -62,7 +62,8 @@ void walletClient.writeContract(swap);
 void quoteSwap(publicClient, { chainId: chain.id, tokenIn: zeroAddress, tokenOut: user, amountIn: 1n });
 void findRecipient(publicClient, chain.id, { kind: 'BUY_AND_BURN' });
 void claimFees({ publicClient, walletClient }, chain.id, user, [zeroAddress]);
-void publicClient.readContract({ address: deployment(chain.id).flaunch, abi: FlaunchAbi, functionName: 'tokenNonce' });
+declare const launchpad: import('viem').Address;
+void publicClient.readContract({ address: launchpad, abi: LaunchpadAbi, functionName: 'tokenNonce', args: [user] });
 `,
 );
 for (const mode of ["NodeNext", "Bundler"]) {

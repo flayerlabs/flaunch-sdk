@@ -4,7 +4,7 @@ export const StakingRecipientAbi = [
     type: "constructor",
     inputs: [
       {
-        name: "_flaunch",
+        name: "_launchpad",
         type: "address",
         internalType: "address"
       },
@@ -219,19 +219,6 @@ export const StakingRecipientAbi = [
   },
   {
     type: "function",
-    name: "flaunch",
-    inputs: [],
-    outputs: [
-      {
-        name: "",
-        type: "address",
-        internalType: "address"
-      }
-    ],
-    stateMutability: "view"
-  },
-  {
-    type: "function",
     name: "implementation",
     inputs: [],
     outputs: [
@@ -252,6 +239,19 @@ export const StakingRecipientAbi = [
         name: "",
         type: "uint256",
         internalType: "uint256"
+      }
+    ],
+    stateMutability: "view"
+  },
+  {
+    type: "function",
+    name: "launchpad",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "address",
+        internalType: "address"
       }
     ],
     stateMutability: "view"

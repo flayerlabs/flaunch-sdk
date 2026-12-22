@@ -4,9 +4,9 @@ export const AtomicLaunchZapAbi = [
     type: "constructor",
     inputs: [
       {
-        name: "_flaunch",
+        name: "_launchpad",
         type: "address",
-        internalType: "contract Flaunch"
+        internalType: "contract Launchpad"
       },
       {
         name: "_recipientFactory",
@@ -15,19 +15,6 @@ export const AtomicLaunchZapAbi = [
       }
     ],
     stateMutability: "nonpayable"
-  },
-  {
-    type: "function",
-    name: "flaunch",
-    inputs: [],
-    outputs: [
-      {
-        name: "",
-        type: "address",
-        internalType: "contract Flaunch"
-      }
-    ],
-    stateMutability: "view"
   },
   {
     type: "function",
@@ -61,7 +48,7 @@ export const AtomicLaunchZapAbi = [
           {
             name: "pairedTokens",
             type: "tuple[]",
-            internalType: "struct IFlaunch.PairToken[]",
+            internalType: "struct ILaunchpad.PairToken[]",
             components: [
               {
                 name: "token",
@@ -83,7 +70,7 @@ export const AtomicLaunchZapAbi = [
           {
             name: "nftLink",
             type: "tuple",
-            internalType: "struct IFlaunch.NFTLink",
+            internalType: "struct ILaunchpad.NFTLink",
             components: [
               {
                 name: "collection",
@@ -183,6 +170,19 @@ export const AtomicLaunchZapAbi = [
   },
   {
     type: "function",
+    name: "launchpad",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "address",
+        internalType: "contract Launchpad"
+      }
+    ],
+    stateMutability: "view"
+  },
+  {
+    type: "function",
     name: "msgSender",
     inputs: [],
     outputs: [
@@ -245,6 +245,11 @@ export const AtomicLaunchZapAbi = [
   },
   {
     type: "error",
+    name: "Expired",
+    inputs: []
+  },
+  {
+    type: "error",
     name: "InvalidContext",
     inputs: []
   },
@@ -276,7 +281,28 @@ export const AtomicLaunchZapAbi = [
   },
   {
     type: "error",
+    name: "LaunchNonceChanged",
+    inputs: [
+      {
+        name: "expectedNonce",
+        type: "uint256",
+        internalType: "uint256"
+      },
+      {
+        name: "actualNonce",
+        type: "uint256",
+        internalType: "uint256"
+      }
+    ]
+  },
+  {
+    type: "error",
     name: "ReentrancyGuardReentrantCall",
+    inputs: []
+  },
+  {
+    type: "error",
+    name: "RouterNotApproved",
     inputs: []
   },
   {

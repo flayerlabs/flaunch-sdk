@@ -4,9 +4,9 @@ export const LaunchZapAbi = [
     type: "constructor",
     inputs: [
       {
-        name: "_flaunch",
+        name: "_launchpad",
         type: "address",
-        internalType: "contract Flaunch"
+        internalType: "contract Launchpad"
       }
     ],
     stateMutability: "nonpayable"
@@ -14,19 +14,6 @@ export const LaunchZapAbi = [
   {
     type: "receive",
     stateMutability: "payable"
-  },
-  {
-    type: "function",
-    name: "flaunch",
-    inputs: [],
-    outputs: [
-      {
-        name: "",
-        type: "address",
-        internalType: "contract Flaunch"
-      }
-    ],
-    stateMutability: "view"
   },
   {
     type: "function",
@@ -60,7 +47,7 @@ export const LaunchZapAbi = [
           {
             name: "pairedTokens",
             type: "tuple[]",
-            internalType: "struct IFlaunch.PairToken[]",
+            internalType: "struct ILaunchpad.PairToken[]",
             components: [
               {
                 name: "token",
@@ -82,7 +69,7 @@ export const LaunchZapAbi = [
           {
             name: "nftLink",
             type: "tuple",
-            internalType: "struct IFlaunch.NFTLink",
+            internalType: "struct ILaunchpad.NFTLink",
             components: [
               {
                 name: "collection",
@@ -189,6 +176,19 @@ export const LaunchZapAbi = [
   },
   {
     type: "function",
+    name: "launchpad",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "address",
+        internalType: "contract Launchpad"
+      }
+    ],
+    stateMutability: "view"
+  },
+  {
+    type: "function",
     name: "msgSender",
     inputs: [],
     outputs: [
@@ -218,7 +218,7 @@ export const LaunchZapAbi = [
     name: "unlockCallback",
     inputs: [
       {
-        name: "data",
+        name: "_data",
         type: "bytes",
         internalType: "bytes"
       }
@@ -239,12 +239,32 @@ export const LaunchZapAbi = [
   },
   {
     type: "error",
+    name: "Expired",
+    inputs: []
+  },
+  {
+    type: "error",
     name: "InsufficientNativeValue",
     inputs: []
   },
   {
     type: "error",
     name: "InvalidCallback",
+    inputs: []
+  },
+  {
+    type: "error",
+    name: "InvalidCallback",
+    inputs: []
+  },
+  {
+    type: "error",
+    name: "InvalidContext",
+    inputs: []
+  },
+  {
+    type: "error",
+    name: "InvalidPrebuy",
     inputs: []
   },
   {
@@ -289,6 +309,11 @@ export const LaunchZapAbi = [
         internalType: "address"
       }
     ]
+  },
+  {
+    type: "error",
+    name: "Slippage",
+    inputs: []
   },
   {
     type: "error",

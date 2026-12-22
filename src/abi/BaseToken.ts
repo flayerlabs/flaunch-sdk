@@ -319,19 +319,6 @@ export const BaseTokenAbi = [
   },
   {
     type: "function",
-    name: "flaunch",
-    inputs: [],
-    outputs: [
-      {
-        name: "",
-        type: "address",
-        internalType: "address"
-      }
-    ],
-    stateMutability: "view"
-  },
-  {
-    type: "function",
     name: "freezeMetadata",
     inputs: [],
     outputs: [],
@@ -441,6 +428,19 @@ export const BaseTokenAbi = [
         name: "",
         type: "uint256",
         internalType: "uint256"
+      }
+    ],
+    stateMutability: "view"
+  },
+  {
+    type: "function",
+    name: "launchpad",
+    inputs: [],
+    outputs: [
+      {
+        name: "",
+        type: "address",
+        internalType: "address"
       }
     ],
     stateMutability: "view"
