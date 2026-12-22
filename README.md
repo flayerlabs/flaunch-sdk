@@ -17,23 +17,32 @@ pnpm add @flaunch/sdk@next viem
 | --- | --- | --- |
 | Base Sepolia | 84532 | Deployed |
 
-`deployment(chainId)` returns every contract address. The full ABIs are exported too, for example `FlaunchAbi`. The package is ESM only.
+The address helper and transaction builders still target the earlier Base Sepolia
+deployment. For v3.0.0 use the addresses in the protocol release with the
+generated ABI exports, such as `LaunchpadAbi` and `LaunchpadPoolHookAbi`.
+`FlaunchAbi` and `FlaunchPoolHookAbi` are aliases of those exports.
+`AtomicLaunchZapAbi` and `StakingRecipientAbi` are also available for separate
+deployments. The package is ESM only.
 
 ## Launch
 
 A launch splits the supply across pairs and sends swap fees to recipients. Both splits are in basis points and must each total 10,000. The base fee runs from 100 to 1,000 bp. Every pool starts at the price that makes the whole supply worth `startingMarketCapEth`. An ERC20 pair also needs its `decimals` and its value in ETH (`ethPerToken`).
 
-### Gasless
+### Gasless on the earlier Base Sepolia deployment
+
+The following example uses the original global nonce. In v3.0.0 the read is
+`tokenNonce(launcher)` and address prediction uses the launcher in the salt.
+The gasless builder below is specific to the original deployment.
 
 The service wallet signs `AtomicLaunchZap.launch`, which creates the recipients inside the launch and sends the launch NFT to `owner`.
 
 ```ts
-import { buildGaslessLaunch, parseLaunch, deployment, FlaunchAbi } from "@flaunch/sdk";
-import { zeroAddress } from "viem";
+import { buildGaslessLaunch, parseLaunch, deployment } from "@flaunch/sdk";
+import { parseAbi, zeroAddress } from "viem";
 
 const nonce = await publicClient.readContract({
   address: deployment(84532).flaunch,
-  abi: FlaunchAbi,
+  abi: parseAbi(["function tokenNonce() view returns (uint256)"]),
   functionName: "tokenNonce",
 });
 const call = buildGaslessLaunch({
@@ -154,6 +163,7 @@ To regenerate the ABIs after a contract change, build `flaunch-v3-protocol` next
 ```bash
 (cd ../flaunch-v3-protocol && git submodule update --init --recursive && forge build)
 pnpm generate:abis
+pnpm generate:abis --check
 ```
 
 ## Releasing
