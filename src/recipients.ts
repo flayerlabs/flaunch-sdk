@@ -13,29 +13,43 @@ import { readContract } from "viem/actions";
 import { RecipientFactoryAbi } from "./abi/index.js";
 import { deployment } from "./addresses.js";
 
-/** A fee recipient strategy and its settings. X accounts resolve to a wallet before reaching here. */
-export type RecipientStrategy = { kind: "ADDRESS"; address: Address } | { kind: "BUY_AND_BURN" } | { kind: "STAKING" };
+/**
+ * A fee recipient strategy and its settings. X accounts resolve to a wallet before reaching here.
+ * `OWNER` pays whoever owns the launch NFT, and `NFT` whoever owns the given NFT.
+ * Each strategy shares one clone per configuration, so an existing clone can be found and reused.
+ */
+export type RecipientStrategy =
+  | { kind: "ADDRESS"; address: Address }
+  | { kind: "BUY_AND_BURN" }
+  | { kind: "OWNER" }
+  | { kind: "NFT"; collection: Address; tokenId: bigint };
 
 /** A fee recipient and its share of fees in basis points. */
 export type RecipientSpec = RecipientStrategy & { percentage: number };
 
-/** Recipient strategies that share one clone per configuration, so an existing clone can be found and reused. */
-export type ReusableRecipient = Exclude<RecipientStrategy, { kind: "STAKING" }>;
+/** A fee recipient clone and its share of fees in basis points, as the launch calls take it. */
+export type ResolvedRecipient = { recipient: Address; percentage: number };
 
 const VERSION = 1n;
 
-/** The `AtomicLaunchZap.RecipientConfig` for a recipient. */
-export function recipientConfig(spec: RecipientSpec) {
-  return {
-    ...strategyConfig(spec),
-    percentage: spec.percentage,
-    // A staking recipient is bound to its launch, whose id only exists once the zap has launched
-    useLaunchId: spec.kind === "STAKING",
-  };
+/**
+ * Looks up the clone of every recipient, keeping the order of `specs`.
+ * Send each of `missingCalls` and resolve again before launching: `resolved` leaves out the recipients that have no clone yet.
+ */
+export async function resolveRecipients(client: Client, chainId: number, specs: readonly RecipientSpec[]) {
+  const clones = await Promise.all(specs.map((spec) => findRecipient(client, chainId, spec)));
+  const resolved: ResolvedRecipient[] = [];
+  const missingCalls: ReturnType<typeof buildCreateRecipient>[] = [];
+  specs.forEach((spec, i) => {
+    const recipient = clones[i];
+    if (recipient) resolved.push({ recipient, percentage: spec.percentage });
+    else missingCalls.push(buildCreateRecipient(chainId, spec));
+  });
+  return { resolved, missingCalls };
 }
 
 /** The existing clone for this recipient, or `null` when one must be created first. */
-export async function findRecipient(client: Client, chainId: number, recipient: ReusableRecipient): Promise<Address | null> {
+export async function findRecipient(client: Client, chainId: number, recipient: RecipientStrategy): Promise<Address | null> {
   const { typeId, version, configuration } = strategyConfig(recipient);
   const clone = await readContract(client, {
     address: deployment(chainId).recipientFactory,
@@ -48,7 +62,7 @@ export async function findRecipient(client: Client, chainId: number, recipient: 
 }
 
 /** `RecipientFactory.createRecipient`, which returns the existing clone instead when one matches. */
-export function buildCreateRecipient(chainId: number, recipient: ReusableRecipient) {
+export function buildCreateRecipient(chainId: number, recipient: RecipientStrategy) {
   const { typeId, version, configuration } = strategyConfig(recipient);
   return {
     address: deployment(chainId).recipientFactory,
@@ -72,7 +86,18 @@ export function parseRecipients(receipt: TransactionReceipt, chainId: number) {
 }
 
 function strategyConfig(strategy: RecipientStrategy) {
-  // Buy-and-burn takes no settings, and the zap supplies the staking launch id itself
-  const configuration: Hex = strategy.kind === "ADDRESS" ? encodeAbiParameters([{ type: "address" }], [strategy.address]) : "0x";
-  return { typeId: stringToHex(strategy.kind, { size: 32 }), version: VERSION, configuration };
+  return { typeId: stringToHex(strategy.kind, { size: 32 }), version: VERSION, configuration: encodeConfiguration(strategy) };
+}
+
+function encodeConfiguration(strategy: RecipientStrategy): Hex {
+  switch (strategy.kind) {
+    case "ADDRESS":
+      return encodeAbiParameters([{ type: "address" }], [strategy.address]);
+    case "NFT":
+      return encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [strategy.collection, strategy.tokenId]);
+    // Buy-and-burn and the launch owner take no settings
+    case "BUY_AND_BURN":
+    case "OWNER":
+      return "0x";
+  }
 }

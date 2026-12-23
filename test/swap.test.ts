@@ -7,7 +7,15 @@ import { buildSwap, quoteSwap, V4QuoterAbi } from "../dist/index.mjs";
 const COIN = "0x103C75830bf8c64A24C99D44c425347F1996Feb0";
 const ACCOUNT = "0x1111111111111111111111111111111111111111";
 const ROUTER = "0x8702463e73f74d0b6765aBceb314Ef07aCb92650";
-const HOOK = "0x2dc217AF94875078979E9B7875f4d22b0fBEa5d4";
+const HOOK = "0x563693631b3d6858f845820756A7E971791AE5D4";
+const ROUTERS = {
+  1: "0x23617e59A5925b2A4Bf75d73ff6711cD0b29De85",
+  8453: "0xd6145b2D3F379919E8CdEda7B97e37c4b2Ca9c40",
+  57073: "0x661E93cca42AfacB172121EF892830cA3b70F08d",
+  4663: "0x204FAca1764B154221e35c0d20aBb3c525710498",
+  84532: ROUTER,
+  11155111: "0x7E4f6c5e954Da5c61B3423D81E2277431Ac043f3",
+};
 
 const exactInSingle = {
   type: "tuple",
@@ -42,6 +50,22 @@ function decodeV4Swap(input) {
     take: decodeAbiParameters(currencyAmount, take),
   };
 }
+
+test("a swap goes through the chain's own router and the shared launchpad hook", () => {
+  for (const [chainId, router] of Object.entries(ROUTERS)) {
+    const call = buildSwap({
+      chainId: Number(chainId),
+      tokenIn: zeroAddress,
+      tokenOut: COIN,
+      amountIn: 1n,
+      amountOutMinimum: 1n,
+      account: ACCOUNT,
+      deadline: 1_900_000_000n,
+    });
+    assert.equal(call.address, router);
+    assert.equal(decodeV4Swap(call.args[1][0]).swap.poolKey.hooks, HOOK);
+  }
+});
 
 test("an ETH buy sends V4_SWAP with the input as value and sweeps unspent ETH back", () => {
   const call = buildSwap({

@@ -12,14 +12,14 @@ import {
   type TransactionReceipt,
 } from "viem";
 import { simulateCalls } from "viem/actions";
-import { AtomicLaunchZapAbi, FlaunchAbi, LaunchZapAbi } from "./abi/index.js";
+import { LaunchpadAbi, LaunchZapAbi } from "./abi/index.js";
 import { deployment } from "./addresses.js";
-import { recipientConfig, type RecipientSpec } from "./recipients.js";
+import type { ResolvedRecipient } from "./recipients.js";
 
-/** Every launch mints this many whole tokens (`Flaunch.MINTED_AMOUNT`). */
+/** Every launch mints this many whole tokens (`Launchpad.MINTED_AMOUNT`) and places all of them in its pools. */
 const SUPPLY = 1_000_000_000n;
 const ONE_HUNDRED_PERCENT = 10_000;
-/** `Flaunch.MIN_RECIPIENT_PERCENTAGE` and `Flaunch.MAX_ROYALTY_RECIPIENTS`. */
+/** `Launchpad.MIN_RECIPIENT_PERCENTAGE` and `Launchpad.MAX_ROYALTY_RECIPIENTS`. */
 const MIN_RECIPIENT_BPS = 100;
 const MAX_RECIPIENTS = 10;
 const MIN_SQRT_PRICE = 4295128739n;
@@ -49,43 +49,61 @@ type LaunchBase = {
   pairs: LaunchPair[];
   /** Receives the launch NFT, which controls the fee route. */
   owner: Address;
-  /** Unix seconds after which the launch reverts. */
-  deadline: bigint;
+  /** Fee recipient clones that already exist, from `resolveRecipients`. */
+  recipients: ResolvedRecipient[];
 };
 
-export type GaslessLaunchInput = LaunchBase & {
-  recipients: RecipientSpec[];
-  /** `Flaunch.tokenNonce()` read just before signing. The launch reverts if another launch lands first. */
+export type DirectLaunchInput = LaunchBase & {
+  /** The account that sends the launch. The token address, and so the ERC20 pool prices, depend on it. */
+  launcher: Address;
+  /** `Launchpad.tokenNonce(launcher)` read just before sending. The launch reverts if the launcher launches again first. */
   nonce: bigint;
 };
 
 export type DevBuyLaunchInput = LaunchBase & {
-  /** Fee recipient clones that already exist, from `findRecipient` or the recipients API. */
-  recipients: { recipient: Address; percentage: number }[];
   devBuy: { amount: bigint; minOutput: bigint };
+  /** Unix seconds after which the launch reverts. */
+  deadline: bigint;
 };
 
-/** `AtomicLaunchZap.launch`: creates the fee recipients inside the launch, so a service wallet can sign it for the creator. */
-export function buildGaslessLaunch(input: GaslessLaunchInput) {
-  validate(input, input.recipients);
-  const { flaunch, baseTokenImplementation, atomicLaunchZap } = deployment(input.chainId);
-  const token = getContractAddress({
+/** The address of the token that `launcher` launches at `nonce`: an ERC-1167 clone that the launchpad creates with CREATE2. */
+export function predictTokenAddress({ chainId, launcher, nonce }: { chainId: number; launcher: Address; nonce: bigint }): Address {
+  const { launchpad, baseTokenImplementation } = deployment(chainId);
+  return getContractAddress({
     opcode: "CREATE2",
-    from: flaunch,
-    salt: keccak256(encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }], [BigInt(input.chainId), input.nonce])),
+    from: launchpad,
+    salt: keccak256(
+      encodeAbiParameters([{ type: "uint256" }, { type: "address" }, { type: "uint256" }], [BigInt(chainId), launcher, nonce]),
+    ),
     bytecode: `0x3d602d80600a3d3981f3363d3d373d3d3d363d73${baseTokenImplementation.slice(2)}5af43d82803e903d91602b57fd5bf3`,
   });
+}
+
+/** `Launchpad.launchWithExpectedNonce`, sent by `launcher`. */
+export function buildDirectLaunch(input: DirectLaunchInput) {
+  validate(input);
+  const launch = launchParams(input, predictTokenAddress(input));
   return {
-    address: atomicLaunchZap,
-    abi: AtomicLaunchZapAbi,
-    functionName: "launch",
-    args: [{ ...launchParams(input, token), recipients: input.recipients.map(recipientConfig) }, input.nonce, input.deadline],
+    address: deployment(input.chainId).launchpad,
+    abi: LaunchpadAbi,
+    functionName: "launchWithExpectedNonce",
+    args: [
+      input.nonce,
+      launch.name,
+      launch.symbol,
+      launch.baseFee,
+      launch.contractURI,
+      launch.pairedTokens,
+      launch.nftLink,
+      launch.recipients,
+      launch.recipient,
+    ],
   } as const;
 }
 
 /** `LaunchZap.launch` with an ETH dev buy, signed and paid by the creator. */
 export function buildDevBuyLaunch(input: DevBuyLaunchInput) {
-  validate(input, input.recipients);
+  validate(input);
   // LaunchZap has no nonce guard, so an ERC20 pool's price orientation could flip if another launch lands first.
   // Native ETH always sorts first, so ETH-only pairs price correctly whatever the token address turns out to be.
   if (input.pairs.some((pair) => pair.token !== zeroAddress)) throw new Error("dev buy requires ETH-only pairs");
@@ -94,7 +112,7 @@ export function buildDevBuyLaunch(input: DevBuyLaunchInput) {
     abi: LaunchZapAbi,
     functionName: "launch",
     args: [
-      { ...launchParams(input), recipients: input.recipients },
+      launchParams(input),
       [{ pairedTokenIndex: 0n, budget: input.devBuy.amount, minOutput: input.devBuy.minOutput, sqrtPriceLimitX96: 0n }],
       input.deadline,
     ],
@@ -127,9 +145,9 @@ export async function quoteDevBuy(client: Client, input: DevBuyLaunchInput, acco
 
 /** The launched token and launch NFT id from a successful launch receipt. */
 export function parseLaunch(receipt: TransactionReceipt, chainId: number): { token: Address; tokenId: bigint } {
-  const { flaunch } = deployment(chainId);
-  const [launch] = parseEventLogs({ abi: FlaunchAbi, logs: receipt.logs, eventName: "Launch" }).filter(
-    (log) => log.address.toLowerCase() === flaunch.toLowerCase(),
+  const { launchpad } = deployment(chainId);
+  const [launch] = parseEventLogs({ abi: LaunchpadAbi, logs: receipt.logs, eventName: "Launch" }).filter(
+    (log) => log.address.toLowerCase() === launchpad.toLowerCase(),
   );
   if (receipt.status !== "success" || !launch) throw new Error(`No launch in transaction ${receipt.transactionHash}`);
   return { token: launch.args.token, tokenId: launch.args.tokenId };
@@ -186,11 +204,13 @@ function launchParams(input: LaunchBase, token?: Address) {
       signature: "0x" as Hex,
       timestamp: 0n,
     },
+    recipients: input.recipients,
     recipient: input.owner,
   };
 }
 
-function validate(input: LaunchBase, recipients: { percentage: number }[]) {
+function validate(input: LaunchBase) {
+  const { recipients } = input;
   if (!Number.isInteger(input.baseFeeBps) || input.baseFeeBps < 100 || input.baseFeeBps > 1000)
     throw new Error("baseFeeBps must be between 100 and 1,000");
   if (sum(input.pairs.map((pair) => pair.allocationBps)) !== ONE_HUNDRED_PERCENT)

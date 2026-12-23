@@ -15,38 +15,57 @@ pnpm add @flaunch/sdk@next viem
 
 | Chain | ID | Status |
 | --- | --- | --- |
-| Base Sepolia | 84532 | Deployed |
+| Ethereum | 1 | v3.0.0 |
+| Base | 8453 | v3.0.0 |
+| Ink | 57073 | v3.0.0 |
+| Robinhood | 4663 | v3.0.0 |
+| Base Sepolia | 84532 | v3.0.0 |
+| Sepolia | 11155111 | v3.0.0 |
 
-The address helper and transaction builders still target the earlier Base Sepolia
-deployment. For v3.0.0 use the addresses in the protocol release with the
-generated ABI exports, such as `LaunchpadAbi` and `LaunchpadPoolHookAbi`.
-`FlaunchAbi` and `FlaunchPoolHookAbi` are aliases of those exports.
-`AtomicLaunchZapAbi` and `StakingRecipientAbi` are also available for separate
-deployments. The package is ESM only.
+`deployment(chainId)` returns the addresses. The Flaunch contracts have the same
+address on every chain; the Uniswap V4 periphery differs. The ABIs are exported
+by contract name, such as `LaunchpadAbi` and `LaunchpadPoolHookAbi`.
+`FlaunchAbi` and `FlaunchPoolHookAbi` are aliases of those two.
+`AtomicLaunchZapAbi` and `StakingRecipientAbi` are for contracts outside the
+v3.0.0 deployment. The package is ESM only.
 
 ## Launch
 
 A launch splits the supply across pairs and sends swap fees to recipients. Both splits are in basis points and must each total 10,000. The base fee runs from 100 to 1,000 bp. Every pool starts at the price that makes the whole supply worth `startingMarketCapEth`. An ERC20 pair also needs its `decimals` and its value in ETH (`ethPerToken`).
 
-### Gasless on the earlier Base Sepolia deployment
+### Direct
 
-The following example uses the original global nonce. In v3.0.0 the read is
-`tokenNonce(launcher)` and address prediction uses the launcher in the salt.
-The gasless builder below is specific to the original deployment.
-
-The service wallet signs `AtomicLaunchZap.launch`, which creates the recipients inside the launch and sends the launch NFT to `owner`.
+`launcher` sends `Launchpad.launchWithExpectedNonce`, and the launch NFT goes to `owner`. The fee recipients must exist as clones first, so create the ones that are missing.
 
 ```ts
-import { buildGaslessLaunch, parseLaunch, deployment } from "@flaunch/sdk";
-import { parseAbi, zeroAddress } from "viem";
+import { buildDirectLaunch, deployment, LaunchpadAbi, parseLaunch, resolveRecipients } from "@flaunch/sdk";
+import { zeroAddress } from "viem";
+
+const chainId = 8453;
+const launcher = walletClient.account.address;
+const specs = [
+  { kind: "ADDRESS", address: creator, percentage: 7_500 },
+  { kind: "BUY_AND_BURN", percentage: 2_500 },
+] as const;
+
+let { resolved, missingCalls } = await resolveRecipients(publicClient, chainId, specs);
+if (missingCalls.length) {
+  for (const missing of missingCalls) {
+    await publicClient.waitForTransactionReceipt({ hash: await walletClient.writeContract(missing) });
+  }
+  ({ resolved } = await resolveRecipients(publicClient, chainId, specs));
+}
 
 const nonce = await publicClient.readContract({
-  address: deployment(84532).flaunch,
-  abi: parseAbi(["function tokenNonce() view returns (uint256)"]),
+  address: deployment(chainId).launchpad,
+  abi: LaunchpadAbi,
   functionName: "tokenNonce",
+  args: [launcher],
 });
-const call = buildGaslessLaunch({
-  chainId: 84532,
+const call = buildDirectLaunch({
+  chainId,
+  launcher,
+  nonce,
   name: "My Coin",
   symbol: "MINE",
   contractURI: "ipfs://<metadata cid>",
@@ -56,38 +75,31 @@ const call = buildGaslessLaunch({
     { token: zeroAddress, allocationBps: 5_000 },
     { token: usdc, allocationBps: 5_000, decimals: 6, ethPerToken: "0.0004" },
   ],
-  recipients: [
-    { kind: "ADDRESS", address: creator, percentage: 7_500 },
-    { kind: "STAKING", percentage: 2_500 },
-  ],
+  recipients: resolved,
   owner: creator,
-  nonce,
-  deadline: BigInt(Math.floor(Date.now() / 1000) + 900),
 });
 const hash = await walletClient.writeContract(call);
-const { token, tokenId } = parseLaunch(await publicClient.waitForTransactionReceipt({ hash }), 84532);
+const { token, tokenId } = parseLaunch(await publicClient.waitForTransactionReceipt({ hash }), chainId);
 ```
 
-`nonce` sets where an ERC20 pool's price sits. If another launch lands first, the launch reverts; read the nonce again and rebuild the call.
+Each launcher has its own nonce. The token address depends on the launcher and its nonce (`predictTokenAddress({ chainId, launcher, nonce })`), and an ERC20 pool's price depends on how that address sorts against the pair token. So `launcher` must be the account that sends the call. If it launches something else first, the launch reverts; read the nonce again and rebuild the call.
 
 ### Dev buy
 
-The creator signs `LaunchZap.launch` and buys with ETH in the same transaction. A dev buy needs ETH-only pairs. Its recipients must already exist as clones, so Stakers cannot be one of them.
+The creator signs `LaunchZap.launch` and buys with ETH in the same transaction. A dev buy needs ETH-only pairs. Its recipients must already exist as clones, as for a direct launch.
 
 ```ts
-import { buildDevBuyLaunch, quoteDevBuy, findRecipient } from "@flaunch/sdk";
+import { buildDevBuyLaunch, quoteDevBuy } from "@flaunch/sdk";
 
-const recipient = await findRecipient(publicClient, 84532, { kind: "ADDRESS", address: creator });
-// When recipient is null, create the clone first (buildCreateRecipient, or the web2 API's recipients route)
 const input = {
-  chainId: 84532,
+  chainId,
   name: "My Coin",
   symbol: "MINE",
   contractURI: "ipfs://<metadata cid>",
   baseFeeBps: 100,
   startingMarketCapEth: "4",
   pairs: [{ token: zeroAddress, allocationBps: 10_000 }],
-  recipients: [{ recipient, percentage: 10_000 }],
+  recipients: resolved,
   owner: creator,
   devBuy: { amount: parseEther("0.1"), minOutput: 0n },
   deadline,
@@ -98,8 +110,10 @@ await walletClient.writeContract(buildDevBuyLaunch({ ...input, devBuy: { ...inpu
 
 ### Recipients
 
-- `recipientConfig(spec)` encodes an `ADDRESS`, `BUY_AND_BURN` or `STAKING` recipient.
-- `findRecipient(client, chainId, recipient)` returns an existing `ADDRESS` or `BUY_AND_BURN` clone, or `null`. It takes the strategy without a percentage.
+A recipient is an `ADDRESS`, `BUY_AND_BURN`, `OWNER` (the launch NFT's owner) or `NFT` (the owner of another NFT, by `collection` and `tokenId`).
+
+- `resolveRecipients(client, chainId, specs)` looks up every clone. `resolved` lists the ones that exist with their percentages, and `missingCalls` has a `createRecipient` call for each of the others.
+- `findRecipient(client, chainId, recipient)` returns one existing clone, or `null`. It takes the strategy without a percentage.
 - `buildCreateRecipient(chainId, recipient)` creates one.
 - `parseRecipients(receipt, chainId)` lists the clones that a transaction created or reused.
 
@@ -153,7 +167,7 @@ const metadataCid = await uploadMetadata(web2ApiUrl, { name: "My Coin", image: `
 pnpm install
 pnpm test           # builds, then runs test/*.test.ts against dist
 pnpm test:package   # packs the tarball and type-checks a consumer against it
-RPC_URL=https://sepolia.base.org pnpm smoke   # quotes and simulates a buy and a Permit2 sell of a Base Sepolia coin
+COIN=0x... RPC_URL=https://sepolia.base.org pnpm smoke   # quotes and simulates a buy and a Permit2 sell of a v3.0.0 Base Sepolia coin
 ```
 
 With `PRIVATE_KEY` set, `pnpm smoke` sends the buy and the sell from that wallet and checks the receipts. It needs an RPC that serves `eth_simulateV1`.

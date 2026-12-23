@@ -48,7 +48,7 @@ const poolKeyType = {
 /** The Flaunch pool between two currencies. Every Flaunch pool has a zero LP fee and a tick spacing of 60. */
 function poolKey(chainId: number, tokenA: Address, tokenB: Address) {
   const [currency0, currency1] = BigInt(tokenA) < BigInt(tokenB) ? [tokenA, tokenB] : [tokenB, tokenA];
-  return { currency0, currency1, fee: 0, tickSpacing: 60, hooks: deployment(chainId).flaunchPoolHook };
+  return { currency0, currency1, fee: 0, tickSpacing: 60, hooks: deployment(chainId).launchpadPoolHook };
 }
 
 /**

@@ -1,6 +1,6 @@
 import { BaseError, ContractFunctionRevertedError, type Account, type Address, type Chain, type Client, type Hash, type Transport } from "viem";
 import { readContract, simulateContract, writeContract } from "viem/actions";
-import { FeeEscrowAbi, FlaunchAbi } from "./abi/index.js";
+import { FeeEscrowAbi, LaunchpadAbi } from "./abi/index.js";
 import { deployment } from "./addresses.js";
 
 export type Clients = {
@@ -8,16 +8,16 @@ export type Clients = {
   walletClient: Client<Transport, Chain, Account>;
 };
 
-/** `Flaunch.distribute`: pushes a coin's accrued fees to its recipients, which credit the fee escrow. Anyone may call it. */
+/** `Launchpad.distribute`: pushes a coin's accrued fees to its recipients, which credit the fee escrow. Anyone may call it. */
 export function buildDistribute(chainId: number, tokenId: bigint) {
-  return { address: deployment(chainId).flaunch, abi: FlaunchAbi, functionName: "distribute", args: [tokenId] } as const;
+  return { address: deployment(chainId).launchpad, abi: LaunchpadAbi, functionName: "distribute", args: [tokenId] } as const;
 }
 
-/** `Flaunch.burnRoyaltyPermission`: the launch NFT owner locks the fee route for good. */
+/** `Launchpad.burnRoyaltyPermission`: the launch NFT owner locks the fee route for good. */
 export function buildBurnRoyaltyPermission(chainId: number, tokenId: bigint) {
   return {
-    address: deployment(chainId).flaunch,
-    abi: FlaunchAbi,
+    address: deployment(chainId).launchpad,
+    abi: LaunchpadAbi,
     functionName: "burnRoyaltyPermission",
     args: [tokenId],
   } as const;

@@ -1,4 +1,4 @@
-// Quotes, buys and Permit2-sells the Base Sepolia coin launched at nonce 0, through the built package.
+// Quotes, buys and Permit2-sells the Base Sepolia coin in COIN, which needs an ETH pool, through the built package.
 // With PRIVATE_KEY it sends each transaction from that wallet and checks the receipt. Without it, a throwaway
 // wallet simulates the same transactions in one eth_simulateV1 call, so the run spends nothing.
 import { createPublicClient, createWalletClient, erc20Abi, http, parseEther, zeroAddress } from "viem";
@@ -14,12 +14,11 @@ import {
   readPermit2Allowance,
 } from "../dist/index.mjs";
 
-const COIN = "0x103C75830bf8c64A24C99D44c425347F1996Feb0";
 const BUY = parseEther("0.0001");
 const chainId = baseSepolia.id;
 
-const { RPC_URL, PRIVATE_KEY } = process.env;
-if (!RPC_URL) throw new Error("Set RPC_URL");
+const { COIN, RPC_URL, PRIVATE_KEY } = process.env;
+if (!RPC_URL || !COIN) throw new Error("Set RPC_URL and COIN");
 const live = Boolean(PRIVATE_KEY);
 const account = privateKeyToAccount(PRIVATE_KEY ?? generatePrivateKey());
 const publicClient = createPublicClient({ chain: baseSepolia, transport: http(RPC_URL) });
